@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+
+# Environment variables & secrets (NEVER commit these)
+.env
+.env.local
+.env.development
+.env.production
+.env.*.local
+*.pem
+*.key
+
+# Keep only the placeholder template
+!.env.example
+
+# Netlify local state
+.netlify/
+
+# Raw source assets (optimized copies already live in public/assets/)
+Event Assets/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Editor directories
+.vscode/
+.idea/

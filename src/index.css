@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #0f0c0c;
+  --color-surface-base: #141111;
+  --color-surface-card: #1a1615;
+  --color-surface-raised: #241f1e;
+  --color-surface-hover: #2c2624;
+
+  --color-ivory: #efe9de;
+  --color-stone: #b4aa9d;
+  --color-ash: #90867a;
+
+  --color-brass: #cfa049;
+  --color-brass-soft: #dfb564;
+  --color-brass-deep: #9c742b;
+  --color-oxblood: #6e1d27;
+
+  --color-positive: #4cc38a;
+  --color-negative: #e5484d;
+
+  --font-display: "Cormorant Garamond", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    background-color: #0f0c0c;
+    color: #efe9de;
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: #0f0c0c;
+    color: #efe9de;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #cfa049;
+    outline-offset: 2px;
+  }
+}
+
+.hairline {
+  border-color: rgba(239, 233, 222, 0.09);
+}
+
+.hairline-strong {
+  border-color: rgba(239, 233, 222, 0.16);
+}
+
+.brass-hairline {
+  border-color: rgba(207, 160, 73, 0.36);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ease-stage {
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes stage-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-stage-enter {
+  animation: stage-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #171717 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-pass {
+    border: 1px solid #d4d4d4 !important;
+    background: #ffffff !important;
+    color: #171717 !important;
+    box-shadow: none !important;
+  }
+}
