@@ -22,12 +22,13 @@ create table if not exists public.events (
   created_at timestamptz not null default now()
 );
 
--- 3. Participants table (house allocation is managed later by admins)
+-- 3. Participants table
 create table if not exists public.participants (
   id uuid primary key default gen_random_uuid(),
   reg_code text unique not null,
   full_name text not null,
   roll_number text unique not null,
+  house text check (house in ('astra', 'eclipse', 'phantom', 'orion')),
   batch_year text not null,
   gender text,
   phone text not null,
@@ -50,6 +51,7 @@ create table if not exists public.registrations (
 
 -- Helpful indexes
 create index if not exists idx_participants_roll on public.participants (upper(roll_number));
+create index if not exists idx_participants_house on public.participants (house);
 create index if not exists idx_registrations_event on public.registrations (event_id);
 create index if not exists idx_registrations_participant on public.registrations (participant_id);
 
@@ -67,10 +69,17 @@ create trigger trg_participants_updated_at
   before update on public.participants
   for each row execute function public.touch_updated_at();
 
--- 5. Enable Row Level Security (RLS)
+-- 5. Enable Row Level Security (RLS) and table-level grants
 alter table public.events enable row level security;
 alter table public.participants enable row level security;
 alter table public.registrations enable row level security;
+
+-- Explicit grants required on newer Supabase projects (RLS below still enforces access)
+grant usage on schema public to anon, authenticated;
+grant select on public.events to anon;
+grant select, insert, update, delete on public.events to authenticated;
+grant select, insert, update, delete on public.participants to authenticated;
+grant select, insert, update, delete on public.registrations to authenticated;
 
 -- Events: everyone can read; only authenticated admins can update/insert/delete
 drop policy if exists "Events are publicly readable" on public.events;
@@ -102,10 +111,12 @@ create policy "Admins read and manage registrations"
   with check (true);
 
 -- 6. Public RPC: Register a participant + selected events atomically
+drop function if exists public.register_participant(text, text, text, text, text, text, jsonb);
 drop function if exists public.register_participant(text, text, text, text, text, text, text, jsonb);
 create or replace function public.register_participant(
   p_full_name text,
   p_roll_number text,
+  p_house text,
   p_batch_year text,
   p_gender text,
   p_phone text,
@@ -130,6 +141,10 @@ begin
     raise exception 'Name, roll number, and phone number are required.';
   end if;
 
+  if p_house not in ('astra', 'eclipse', 'phantom', 'orion') then
+    raise exception 'Invalid house selected.';
+  end if;
+
   select * into v_existing from public.participants where upper(roll_number) = v_roll;
   if found then
     raise exception 'DUPLICATE_ROLL: Roll number % is already registered. Use Manage Entry to add or withdraw events.', v_roll;
@@ -137,8 +152,8 @@ begin
 
   v_reg_code := 'AV27-' || upper(substring(md5(random()::text || clock_timestamp()::text) from 1 for 6));
 
-  insert into public.participants (reg_code, full_name, roll_number, batch_year, gender, phone, email)
-  values (v_reg_code, trim(p_full_name), v_roll, trim(p_batch_year), nullif(trim(coalesce(p_gender, '')), ''), trim(p_phone), trim(p_email))
+  insert into public.participants (reg_code, full_name, roll_number, house, batch_year, gender, phone, email)
+  values (v_reg_code, trim(p_full_name), v_roll, p_house, trim(p_batch_year), nullif(trim(coalesce(p_gender, '')), ''), trim(p_phone), trim(p_email))
   returning * into v_participant;
 
   for v_item in select * from jsonb_array_elements(coalesce(p_events, '[]'::jsonb)) loop
@@ -173,7 +188,7 @@ begin
 end;
 $$;
 
-grant execute on function public.register_participant(text, text, text, text, text, text, jsonb) to anon, authenticated;
+grant execute on function public.register_participant(text, text, text, text, text, text, text, jsonb) to anon, authenticated;
 
 -- 7. Public RPC: Look up a participant's own registration (Roll Number + last 4 digits of phone)
 create or replace function public.lookup_registration(

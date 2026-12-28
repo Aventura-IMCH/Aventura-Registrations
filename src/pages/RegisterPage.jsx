@@ -4,9 +4,11 @@ import { ArrowDown, ArrowRight, Search, X, AlertCircle } from 'lucide-react';
 import { EVENT_CATEGORIES, DEFAULT_EVENTS } from '../data/events';
 import { BATCH_YEARS } from '../data/houses';
 import { fetchEvents, registerParticipant } from '../lib/store';
+import HouseSelector from '../components/HouseSelector';
 import EventCard from '../components/EventCard';
 import EventRulesModal from '../components/EventRulesModal';
 import ConfirmationPass from '../components/ConfirmationPass';
+import { OrnamentalDivider } from '../components/OrnamentalMark';
 
 const PAGE_SIZE = 6;
 
@@ -30,6 +32,7 @@ export default function RegisterPage() {
   const [rulesEvent, setRulesEvent] = useState(null);
 
   // Participant details
+  const [house, setHouse] = useState('');
   const [fullName, setFullName] = useState('');
   const [rollNumber, setRollNumber] = useState('');
   const [batchYear, setBatchYear] = useState('');
@@ -103,6 +106,7 @@ export default function RegisterPage() {
 
   const validate = () => {
     const next = {};
+    if (!house) next.house = 'Select your house before submitting';
     if (!fullName.trim()) next.fullName = 'Enter your full name';
     if (!rollNumber.trim()) next.rollNumber = 'Enter your roll number';
     if (!batchYear) next.batchYear = 'Select your year or batch';
@@ -141,6 +145,7 @@ export default function RegisterPage() {
       const result = await registerParticipant({
         full_name: fullName,
         roll_number: rollNumber,
+        house,
         batch_year: batchYear,
         gender,
         phone,
@@ -159,6 +164,7 @@ export default function RegisterPage() {
 
   const resetForm = () => {
     setConfirmed(null);
+    setHouse('');
     setFullName('');
     setRollNumber('');
     setBatchYear('');
@@ -204,10 +210,10 @@ export default function RegisterPage() {
               className="h-20 w-auto object-contain sm:h-28"
             />
             <h1 className="mt-6 font-display text-[40px] font-medium leading-[1.06] tracking-[-0.02em] text-[#efe9de] sm:text-[56px]">
-              Claim your stage and fest events
+              Claim your stage and house events
             </h1>
             <p className="mt-4 max-w-[460px] text-[15px] leading-relaxed text-[#b4aa9d] sm:text-[17px]">
-              Enter your details, select every cultural, creative, literary, or sports event you are entering, and receive your pass in one step. Free entry across all events.
+              Pick your house, select every cultural, creative, literary, online, or sports event you are entering, and receive your pass in one step. Free entry across all events.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
               <button
@@ -237,19 +243,35 @@ export default function RegisterPage() {
         noValidate
         className="mx-auto max-w-[1160px] px-4 pt-14 sm:px-6 lg:px-8"
       >
-        {/* Step 1: Personal Details */}
+        {/* Step 1: House & Personal Details */}
         <section className="rounded-[16px] border hairline bg-[#141111] p-6 sm:p-8">
           <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
             <div>
               <p className="font-mono text-[12px] text-[#cfa049]">Step 01</p>
               <h2 className="mt-1 font-display text-[32px] font-medium leading-tight text-[#efe9de]">
-                Participant details
+                House and participant details
               </h2>
             </div>
             <p className="text-[13px] text-[#90867a]">All entries are free</p>
           </div>
 
-          <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="mt-6" data-field-error={Boolean(errors.house)}>
+            <label className="mb-3 block text-[13px] font-medium text-[#efe9de]">
+              Choose your house
+            </label>
+            <HouseSelector
+              value={house}
+              onChange={(val) => {
+                setHouse(val);
+                setErrors((prev) => ({ ...prev, house: undefined }));
+              }}
+              error={errors.house}
+            />
+          </div>
+
+          <OrnamentalDivider className="my-8" />
+
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
             <div data-field-error={Boolean(errors.fullName)}>
               <label htmlFor="full-name" className="mb-2 block text-[13px] font-medium text-[#efe9de]">
                 Full name

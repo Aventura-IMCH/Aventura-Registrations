@@ -1,11 +1,13 @@
 import { useState } from 'react';
 import { Check, Copy, Printer, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { HOUSE_MAP } from '../data/houses';
 import { OrnamentalDivider } from './OrnamentalMark';
 
 export default function ConfirmationPass({ record, eventsMap, onReset }) {
   const [copied, setCopied] = useState(false);
   const { participant, events } = record;
+  const house = participant.house ? HOUSE_MAP[participant.house] : null;
 
   const handleCopy = async () => {
     try {
@@ -31,13 +33,25 @@ export default function ConfirmationPass({ record, eventsMap, onReset }) {
 
       <div className="print-pass relative overflow-hidden rounded-[16px] border brass-hairline bg-[#1a1615]">
         <div className="flex flex-col justify-between gap-4 border-b hairline p-6 sm:flex-row sm:items-center">
-          <div>
-            <p className="text-[12px] text-[#90867a]">Aventura 27 participant pass</p>
-            <h3 className="mt-0.5 text-[22px] font-medium text-[#efe9de]">{participant.full_name}</h3>
-            <p className="mt-0.5 font-mono text-[13px] tabular-nums text-[#b4aa9d]">
-              {participant.roll_number} · {participant.batch_year}
-              {participant.gender ? ` · ${participant.gender}` : ''}
-            </p>
+          <div className="flex items-center gap-4">
+            {house && (
+              <img
+                src={house.crest}
+                alt={house.name}
+                className="h-14 w-14 rounded-full border hairline object-cover"
+              />
+            )}
+            <div>
+              <p className="text-[12px] text-[#90867a]">Aventura 27 participant pass</p>
+              <h3 className="mt-0.5 text-[22px] font-medium text-[#efe9de]">{participant.full_name}</h3>
+              <p className="mt-0.5 font-mono text-[13px] tabular-nums text-[#b4aa9d]">
+                {participant.roll_number}
+                {house ? ` · ${house.name}` : ''}
+                {' · '}
+                {participant.batch_year}
+                {participant.gender ? ` · ${participant.gender}` : ''}
+              </p>
+            </div>
           </div>
 
           <div className="sm:text-right">

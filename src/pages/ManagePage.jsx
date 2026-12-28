@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Search, Check, AlertCircle, ArrowLeft, LogOut } from 'lucide-react';
 import { EVENT_CATEGORIES, DEFAULT_EVENTS } from '../data/events';
+import { HOUSE_MAP } from '../data/houses';
 import { fetchEvents, lookupRegistration, syncParticipantEvents } from '../lib/store';
 import EventCard from '../components/EventCard';
 import EventRulesModal from '../components/EventRulesModal';
@@ -120,6 +121,7 @@ export default function ManagePage() {
   const currentIds = Object.keys(selectedMap);
   const addedCount = currentIds.filter((id) => !initialIds.has(id)).length;
   const removedCount = [...initialIds].filter((id) => !selectedMap[id]).length;
+  const house = participant?.house ? HOUSE_MAP[participant.house] : null;
 
   return (
     <main className="mx-auto min-h-[75vh] max-w-[1160px] px-4 py-12 sm:px-6 lg:px-8">
@@ -194,13 +196,25 @@ export default function ManagePage() {
         <div className="space-y-6 animate-stage-enter">
           {/* Participant header card */}
           <div className="flex flex-col justify-between gap-4 rounded-[16px] border hairline bg-[#141111] p-6 sm:flex-row sm:items-center">
-            <div>
-              <p className="text-[12px] text-[#cfa049]">Pass {participant.reg_code}</p>
-              <h2 className="text-[20px] font-medium text-[#efe9de]">{participant.full_name}</h2>
-              <p className="font-mono text-[13px] tabular-nums text-[#90867a]">
-                {participant.roll_number} · {participant.batch_year}
-                {participant.gender ? ` · ${participant.gender}` : ''}
-              </p>
+            <div className="flex items-center gap-4">
+              {house && (
+                <img
+                  src={house.crest}
+                  alt={house.name}
+                  className="h-14 w-14 rounded-full border hairline object-cover"
+                />
+              )}
+              <div>
+                <p className="text-[12px] text-[#cfa049]">Pass {participant.reg_code}</p>
+                <h2 className="text-[20px] font-medium text-[#efe9de]">{participant.full_name}</h2>
+                <p className="font-mono text-[13px] tabular-nums text-[#90867a]">
+                  {participant.roll_number}
+                  {house ? ` · ${house.name}` : ''}
+                  {' · '}
+                  {participant.batch_year}
+                  {participant.gender ? ` · ${participant.gender}` : ''}
+                </p>
+              </div>
             </div>
 
             <button

@@ -11,6 +11,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { EVENT_CATEGORIES } from '../data/events';
+import { HOUSES, HOUSE_MAP } from '../data/houses';
 import { isSupabaseConfigured } from '../lib/supabase';
 import {
   deleteParticipantAdmin,
@@ -19,6 +20,7 @@ import {
   signInAdmin,
   signOutAdmin,
   toggleEventOpen,
+  updateParticipantHouseAdmin,
 } from '../lib/store';
 
 function downloadCsv(filename, headers, rows) {
@@ -35,6 +37,19 @@ function downloadCsv(filename, headers, rows) {
   a.download = filename;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+function HouseBadge({ houseId }) {
+  const h = houseId ? HOUSE_MAP[houseId] : null;
+  if (!h) {
+    return <span className="text-[#90867a]">Unassigned</span>;
+  }
+  return (
+    <span className="inline-flex items-center gap-2 text-[#efe9de]">
+      <span className="h-2 w-2 rounded-full" style={{ backgroundColor: h.accent }} />
+      {h.name}
+    </span>
+  );
 }
 
 export default function AdminPage() {
@@ -54,13 +69,17 @@ export default function AdminPage() {
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState('');
 
-  // Tabs & filters
+  // Chart toggle, tabs & filters
+  const [chartMode, setChartMode] = useState('house'); // house | category
   const [activeTab, setActiveTab] = useState('participants'); // participants | events | controls
   const [search, setSearch] = useState('');
+  const [houseFilter, setHouseFilter] = useState('all'); // all | astra | eclipse | phantom | orion | unassigned
   const [batchFilter, setBatchFilter] = useState('all');
   const [divisionFilter, setDivisionFilter] = useState('all');
   const [selectedEventId, setSelectedEventId] = useState('movie-spoof');
+  const [eventHouseFilter, setEventHouseFilter] = useState('all');
   const [drawerParticipant, setDrawerParticipant] = useState(null);
+  const [updatingHouse, setUpdatingHouse] = useState(false);
 
   useEffect(() => {
     getAdminSession().then((sess) => {
@@ -167,6 +186,33 @@ export default function AdminPage() {
 
   const topEvent = eventCounts[0];
 
+  const houseStats = useMemo(() => {
+    const list = HOUSES.map((h) => {
+      const partCount = participants.filter((p) => p.house === h.id).length;
+      const regCount = registrations.filter(
+        (r) => participantsMap[r.participant_id]?.house === h.id
+      ).length;
+      return { ...h, participants: partCount, registrations: regCount };
+    });
+    const unassignedParts = participants.filter((p) => !p.house).length;
+    if (unassignedParts > 0) {
+      const unassignedRegs = registrations.filter(
+        (r) => participantsMap[r.participant_id] && !participantsMap[r.participant_id].house
+      ).length;
+      list.push({
+        id: 'unassigned',
+        name: 'Unassigned',
+        crest: null,
+        accent: '#6f675e',
+        participants: unassignedParts,
+        registrations: unassignedRegs,
+      });
+    }
+    return list;
+  }, [participants, registrations, participantsMap]);
+
+  const maxHouseRegs = Math.max(1, ...houseStats.map((h) => h.registrations));
+
   const categoryStats = useMemo(() => {
     const cats = EVENT_CATEGORIES.filter((c) => c !== 'All');
     return cats.map((cat) => {
@@ -183,9 +229,16 @@ export default function AdminPage() {
     return ['all', ...Array.from(set)];
   }, [participants]);
 
+  const matchesHouseFilter = (houseVal, filterVal) => {
+    if (filterVal === 'all') return true;
+    if (filterVal === 'unassigned') return !houseVal;
+    return houseVal === filterVal;
+  };
+
   const filteredParticipants = useMemo(() => {
     const q = search.trim().toLowerCase();
     return participants.filter((p) => {
+      if (!matchesHouseFilter(p.house, houseFilter)) return false;
       if (batchFilter !== 'all' && p.batch_year !== batchFilter) return false;
       if (divisionFilter !== 'all' && (p.gender || '') !== divisionFilter) return false;
       if (!q) return true;
@@ -196,20 +249,21 @@ export default function AdminPage() {
         (p.email || '').toLowerCase().includes(q)
       );
     });
-  }, [participants, search, batchFilter, divisionFilter]);
+  }, [participants, search, houseFilter, batchFilter, divisionFilter]);
 
   const selectedEventRegs = useMemo(() => {
     return (regsByEvent[selectedEventId] || [])
       .map((r) => ({ ...r, participant: participantsMap[r.participant_id] }))
-      .filter((r) => r.participant)
-      .sort((a, b) => a.participant.full_name.localeCompare(b.participant.full_name));
-  }, [regsByEvent, selectedEventId, participantsMap]);
+      .filter((r) => r.participant && matchesHouseFilter(r.participant.house, eventHouseFilter))
+      .sort((a, b) => (a.participant.house || 'zzz').localeCompare(b.participant.house || 'zzz'));
+  }, [regsByEvent, selectedEventId, participantsMap, eventHouseFilter]);
 
   const handleExportAll = () => {
     const headers = [
       'Pass Code',
       'Full Name',
       'Roll Number',
+      'House',
       'Batch / Year',
       'Division',
       'Phone',
@@ -224,6 +278,7 @@ export default function AdminPage() {
         p.reg_code,
         p.full_name,
         p.roll_number,
+        p.house ? HOUSE_MAP[p.house]?.name || p.house : 'Unassigned',
         p.batch_year,
         p.gender || '',
         p.phone,
@@ -240,6 +295,7 @@ export default function AdminPage() {
     const ev = eventsMap[selectedEventId];
     const headers = [
       'Event',
+      'House',
       'Full Name',
       'Roll Number',
       'Batch / Year',
@@ -251,6 +307,7 @@ export default function AdminPage() {
     ];
     const rows = selectedEventRegs.map((r) => [
       ev?.name || selectedEventId,
+      r.participant.house ? HOUSE_MAP[r.participant.house]?.name || r.participant.house : 'Unassigned',
       r.participant.full_name,
       r.participant.roll_number,
       r.participant.batch_year,
@@ -270,6 +327,23 @@ export default function AdminPage() {
       setEvents((prev) => prev.map((item) => (item.id === ev.id ? { ...item, is_open: nextOpen } : item)));
     } catch (err) {
       setDataError(err.message || 'Could not update event status.');
+    }
+  };
+
+  const handleHouseUpdate = async (participant, nextHouse) => {
+    setUpdatingHouse(true);
+    setDataError('');
+    try {
+      const value = nextHouse || null;
+      await updateParticipantHouseAdmin(participant.id, value);
+      setParticipants((prev) =>
+        prev.map((p) => (p.id === participant.id ? { ...p, house: value } : p))
+      );
+      setDrawerParticipant((prev) => (prev ? { ...prev, house: value } : prev));
+    } catch (err) {
+      setDataError(err.message || 'Could not update house assignment.');
+    } finally {
+      setUpdatingHouse(false);
     }
   };
 
@@ -447,36 +521,103 @@ export default function AdminPage() {
         </div>
       </section>
 
-      {/* Category breakdown + Most active events */}
+      {/* House / Category breakdown + Most active events */}
       <section className="mt-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="rounded-[12px] border hairline bg-[#141111] p-6 lg:col-span-2">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[15px] font-medium text-[#efe9de]">Entries by category</h2>
-            <span className="font-mono text-[12px] tabular-nums text-[#90867a]">
-              {registrations.length} total entries
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-[15px] font-medium text-[#efe9de]">
+              {chartMode === 'house' ? 'Entries by house' : 'Entries by category'}
+            </h2>
+            <div className="flex items-center gap-1 rounded-[8px] border hairline bg-[#1a1615] p-1">
+              <button
+                type="button"
+                onClick={() => setChartMode('house')}
+                className={`h-7 rounded-[6px] px-2.5 text-[12px] transition-colors ${
+                  chartMode === 'house'
+                    ? 'bg-[#2c2624] font-medium text-[#efe9de]'
+                    : 'text-[#90867a] hover:text-[#efe9de]'
+                }`}
+              >
+                House
+              </button>
+              <button
+                type="button"
+                onClick={() => setChartMode('category')}
+                className={`h-7 rounded-[6px] px-2.5 text-[12px] transition-colors ${
+                  chartMode === 'category'
+                    ? 'bg-[#2c2624] font-medium text-[#efe9de]'
+                    : 'text-[#90867a] hover:text-[#efe9de]'
+                }`}
+              >
+                Category
+              </button>
+            </div>
           </div>
-          <div className="mt-5 space-y-3.5">
-            {categoryStats.map((cat) => {
-              const pct = Math.round((cat.count / maxCatRegs) * 100);
-              return (
-                <div key={cat.name} className="grid grid-cols-[155px_1fr_44px] items-center gap-3">
-                  <span className="truncate text-[13px] text-[#efe9de]">{cat.name}</span>
-                  <div className="h-2 overflow-hidden rounded-[4px] bg-[#241f1e]">
-                    <div
-                      className="h-full rounded-[4px] bg-[#cfa049] transition-[width] duration-300 ease-stage"
-                      style={{
-                        width: `${cat.count === 0 ? 0 : Math.max(4, pct)}%`,
+
+          {chartMode === 'house' ? (
+            <div className="mt-6 space-y-4">
+              {houseStats.map((h) => {
+                const pct = Math.round((h.registrations / maxHouseRegs) * 100);
+                return (
+                  <div key={h.id} className="grid grid-cols-[120px_1fr_80px] items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHouseFilter(h.id);
+                        setActiveTab('participants');
                       }}
-                    />
+                      className="flex items-center gap-2.5 text-left transition-opacity hover:opacity-80"
+                    >
+                      {h.crest ? (
+                        <img
+                          src={h.crest}
+                          alt={h.name}
+                          className="h-7 w-7 rounded-full border hairline object-cover"
+                        />
+                      ) : (
+                        <span className="h-7 w-7 rounded-full border hairline bg-[#241f1e]" />
+                      )}
+                      <span className="truncate text-[14px] text-[#efe9de]">{h.name}</span>
+                    </button>
+                    <div className="h-2.5 overflow-hidden rounded-[4px] bg-[#241f1e]">
+                      <div
+                        className="h-full rounded-[4px] transition-[width] duration-300 ease-stage"
+                        style={{
+                          width: `${h.registrations === 0 ? 0 : Math.max(4, pct)}%`,
+                          backgroundColor: h.accent,
+                        }}
+                      />
+                    </div>
+                    <div className="text-right font-mono text-[12px] tabular-nums text-[#b4aa9d]">
+                      {h.registrations} <span className="text-[#90867a]">({h.participants})</span>
+                    </div>
                   </div>
-                  <span className="text-right font-mono text-[12px] tabular-nums text-[#b4aa9d]">
-                    {cat.count}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="mt-5 space-y-3.5">
+              {categoryStats.map((cat) => {
+                const pct = Math.round((cat.count / maxCatRegs) * 100);
+                return (
+                  <div key={cat.name} className="grid grid-cols-[155px_1fr_44px] items-center gap-3">
+                    <span className="truncate text-[13px] text-[#efe9de]">{cat.name}</span>
+                    <div className="h-2 overflow-hidden rounded-[4px] bg-[#241f1e]">
+                      <div
+                        className="h-full rounded-[4px] bg-[#cfa049] transition-[width] duration-300 ease-stage"
+                        style={{
+                          width: `${cat.count === 0 ? 0 : Math.max(4, pct)}%`,
+                        }}
+                      />
+                    </div>
+                    <span className="text-right font-mono text-[12px] tabular-nums text-[#b4aa9d]">
+                      {cat.count}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="rounded-[12px] border hairline bg-[#141111] p-6">
@@ -544,6 +685,21 @@ export default function AdminPage() {
 
             <div className="flex flex-wrap gap-2 sm:shrink-0 sm:flex-nowrap">
               <select
+                value={houseFilter}
+                onChange={(e) => setHouseFilter(e.target.value)}
+                aria-label="Filter by house"
+                className="h-9 rounded-[8px] border hairline bg-[#1a1615] px-3 text-[13px] text-[#efe9de] focus:border-[#cfa049]"
+              >
+                <option value="all">All houses</option>
+                {HOUSES.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+                <option value="unassigned">Unassigned</option>
+              </select>
+
+              <select
                 value={batchFilter}
                 onChange={(e) => setBatchFilter(e.target.value)}
                 aria-label="Filter by batch"
@@ -570,11 +726,12 @@ export default function AdminPage() {
           </div>
 
           <div className="mt-4 overflow-x-auto rounded-[12px] border hairline bg-[#141111]">
-            <table className="w-full min-w-[740px] border-collapse text-left text-[13px]">
+            <table className="w-full min-w-[820px] border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b hairline text-[12px] font-medium text-[#90867a]">
                   <th className="px-4 py-3">Participant</th>
                   <th className="px-4 py-3">Roll no</th>
+                  <th className="px-4 py-3">House</th>
                   <th className="px-4 py-3">Batch</th>
                   <th className="px-4 py-3">Division</th>
                   <th className="px-4 py-3">Phone</th>
@@ -597,11 +754,14 @@ export default function AdminPage() {
                       <td className="px-4 py-3 font-mono tabular-nums text-[#efe9de]">
                         {p.roll_number}
                       </td>
+                      <td className="px-4 py-3">
+                        <HouseBadge houseId={p.house} />
+                      </td>
                       <td className="px-4 py-3 text-[#b4aa9d]">{p.batch_year}</td>
                       <td className="px-4 py-3 text-[#b4aa9d]">{p.gender || '—'}</td>
                       <td className="px-4 py-3 font-mono tabular-nums text-[#b4aa9d]">{p.phone}</td>
                       <td className="px-4 py-3">
-                        <div className="flex max-w-[320px] flex-wrap gap-1.5">
+                        <div className="flex max-w-[300px] flex-wrap gap-1.5">
                           {pRegs.slice(0, 3).map((r) => (
                             <span
                               key={r.id}
@@ -639,28 +799,47 @@ export default function AdminPage() {
       {activeTab === 'events' && (
         <section className="mt-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <select
-              value={selectedEventId}
-              onChange={(e) => setSelectedEventId(e.target.value)}
-              aria-label="Select event"
-              className="h-10 w-full rounded-[8px] border hairline bg-[#1a1615] px-3 text-[14px] text-[#efe9de] focus:border-[#cfa049] sm:w-80"
-            >
-              {events.map((ev) => (
-                <option key={ev.id} value={ev.id}>
-                  {ev.name} ({(regsByEvent[ev.id] || []).length})
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-wrap gap-2">
+              <select
+                value={selectedEventId}
+                onChange={(e) => setSelectedEventId(e.target.value)}
+                aria-label="Select event"
+                className="h-10 w-full rounded-[8px] border hairline bg-[#1a1615] px-3 text-[14px] text-[#efe9de] focus:border-[#cfa049] sm:w-80"
+              >
+                {events.map((ev) => (
+                  <option key={ev.id} value={ev.id}>
+                    {ev.name} ({(regsByEvent[ev.id] || []).length})
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={eventHouseFilter}
+                onChange={(e) => setEventHouseFilter(e.target.value)}
+                aria-label="Filter event registrants by house"
+                className="h-10 rounded-[8px] border hairline bg-[#1a1615] px-3 text-[13px] text-[#efe9de] focus:border-[#cfa049]"
+              >
+                <option value="all">All houses</option>
+                {HOUSES.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name}
+                  </option>
+                ))}
+                <option value="unassigned">Unassigned</option>
+              </select>
+            </div>
 
             <div className="font-mono text-[12px] tabular-nums text-[#90867a]">
-              {eventsMap[selectedEventId]?.team_size_label} · {eventsMap[selectedEventId]?.slots_per_house_label}
+              {selectedEventRegs.length} shown · {eventsMap[selectedEventId]?.team_size_label} ·{' '}
+              {eventsMap[selectedEventId]?.slots_per_house_label}
             </div>
           </div>
 
           <div className="mt-4 overflow-x-auto rounded-[12px] border hairline bg-[#141111]">
-            <table className="w-full min-w-[700px] border-collapse text-left text-[13px]">
+            <table className="w-full min-w-[760px] border-collapse text-left text-[13px]">
               <thead>
                 <tr className="border-b hairline text-[12px] font-medium text-[#90867a]">
+                  <th className="px-4 py-3">House</th>
                   <th className="px-4 py-3">Participant</th>
                   <th className="px-4 py-3">Roll no</th>
                   <th className="px-4 py-3">Batch</th>
@@ -676,6 +855,9 @@ export default function AdminPage() {
                     onClick={() => setDrawerParticipant(r.participant)}
                     className="cursor-pointer transition-colors hover:bg-[#1a1615]"
                   >
+                    <td className="px-4 py-3">
+                      <HouseBadge houseId={r.participant.house} />
+                    </td>
                     <td className="px-4 py-3 font-medium text-[#efe9de]">
                       {r.participant.full_name}
                     </td>
@@ -697,7 +879,7 @@ export default function AdminPage() {
 
             {selectedEventRegs.length === 0 && (
               <div className="p-10 text-center text-[14px] text-[#90867a]">
-                No registrations recorded for this event yet.
+                No registrations match the current filters for this event.
               </div>
             )}
           </div>
@@ -761,23 +943,49 @@ export default function AdminPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="font-mono text-[12px] text-[#cfa049]">{drawerParticipant.reg_code}</p>
-                <h3 className="mt-0.5 text-[20px] font-medium text-[#efe9de]">
-                  {drawerParticipant.full_name}
-                </h3>
+              <div className="flex items-center gap-3">
+                {drawerParticipant.house && HOUSE_MAP[drawerParticipant.house] && (
+                  <img
+                    src={HOUSE_MAP[drawerParticipant.house].crest}
+                    alt={drawerParticipant.house}
+                    className="h-12 w-12 rounded-full border hairline object-cover"
+                  />
+                )}
+                <div>
+                  <p className="font-mono text-[12px] text-[#cfa049]">{drawerParticipant.reg_code}</p>
+                  <h3 className="mt-0.5 text-[20px] font-medium text-[#efe9de]">
+                    {drawerParticipant.full_name}
+                  </h3>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setDrawerParticipant(null)}
                 aria-label="Close drawer"
-                className="flex h-8 w-8 items-center justify-center rounded-[8px] border hairline bg-[#1a1615] text-[#b4aa9d] hover:text-[#efe9de]"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] border hairline bg-[#1a1615] text-[#b4aa9d] hover:text-[#efe9de]"
               >
                 <X size={16} strokeWidth={1.5} />
               </button>
             </div>
 
             <div className="mt-6 space-y-2.5 rounded-[12px] border hairline bg-[#1a1615] p-4 text-[13px]">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[#90867a]">House</span>
+                <select
+                  value={drawerParticipant.house || ''}
+                  disabled={updatingHouse}
+                  onChange={(e) => handleHouseUpdate(drawerParticipant, e.target.value)}
+                  aria-label="Assign house"
+                  className="h-8 rounded-[6px] border hairline bg-[#141111] px-2.5 text-[13px] text-[#efe9de] focus:border-[#cfa049] disabled:opacity-60"
+                >
+                  <option value="">Unassigned</option>
+                  {HOUSES.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <div className="flex justify-between">
                 <span className="text-[#90867a]">Roll number</span>
                 <span className="font-mono tabular-nums text-[#efe9de]">

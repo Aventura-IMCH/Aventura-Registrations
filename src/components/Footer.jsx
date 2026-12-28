@@ -2,7 +2,7 @@ import { OrnamentalDivider } from './OrnamentalMark';
 
 const COMMITTEE_CREDITS = [
   { department: 'Students Welfare Department', names: 'Hemachandran, Pon Selvarasi' },
-  { department: 'Media & Technical Department', names: 'Joshwa, Yuvashri' },
+  { department: 'Media & Technical Department', names: 'Joshwa, Yuvasri' },
   { department: 'Culturals Department', names: 'Venkat Pavan Kumar, Kanimozhi' },
   { department: 'Academic Department', names: 'Mithun Kumar, Shreya' },
   { department: 'Sports Department', names: 'Ashwin Karthick, Lavanya' },

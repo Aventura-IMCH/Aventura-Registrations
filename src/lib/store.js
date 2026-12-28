@@ -69,6 +69,7 @@ export async function fetchEvents() {
 export async function registerParticipant({
   full_name,
   roll_number,
+  house,
   batch_year,
   gender,
   phone,
@@ -81,6 +82,7 @@ export async function registerParticipant({
     const { data, error } = await supabase.rpc('register_participant', {
       p_full_name: full_name.trim(),
       p_roll_number: cleanRoll,
+      p_house: house,
       p_batch_year: batch_year,
       p_gender: gender || null,
       p_phone: phone.trim(),
@@ -117,6 +119,7 @@ export async function registerParticipant({
     reg_code: genCode(),
     full_name: full_name.trim(),
     roll_number: cleanRoll,
+    house,
     batch_year,
     gender: gender || null,
     phone: phone.trim(),
@@ -318,6 +321,21 @@ export async function toggleEventOpen(eventId, isOpen) {
   }
   const events = seedLocalEvents().map((e) => (e.id === eventId ? { ...e, is_open: isOpen } : e));
   writeLS(LS_EVENTS, events);
+}
+
+export async function updateParticipantHouseAdmin(participantId, house) {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase
+      .from('participants')
+      .update({ house: house || null })
+      .eq('id', participantId);
+    if (error) throw new Error(error.message);
+    return;
+  }
+  const participants = readLS(LS_PARTICIPANTS, []).map((p) =>
+    p.id === participantId ? { ...p, house: house || null } : p
+  );
+  writeLS(LS_PARTICIPANTS, participants);
 }
 
 export async function deleteParticipantAdmin(participantId) {
