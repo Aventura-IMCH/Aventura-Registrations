@@ -155,7 +155,7 @@ export default function ManagePage() {
               type="text"
               value={rollInput}
               onChange={(e) => setRollInput(e.target.value.toUpperCase())}
-              placeholder="e.g. MBBS24042"
+              placeholder="123"
               className="h-11 w-full rounded-[8px] border hairline bg-[#1a1615] px-3.5 font-mono text-[14px] text-[#efe9de] placeholder:font-sans placeholder:text-[#90867a]/70 focus:border-[#cfa049]"
             />
           </div>

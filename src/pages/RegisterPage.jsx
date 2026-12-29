@@ -302,7 +302,7 @@ export default function RegisterPage() {
                   setRollNumber(e.target.value.toUpperCase());
                   setErrors((prev) => ({ ...prev, rollNumber: undefined }));
                 }}
-                placeholder="e.g. MBBS24042"
+                placeholder="123"
                 className="h-11 w-full rounded-[8px] border hairline bg-[#1a1615] px-3.5 font-mono text-[14px] text-[#efe9de] placeholder:font-sans placeholder:text-[#90867a]/70 transition-colors focus:border-[#cfa049]"
               />
               {errors.rollNumber && <p className="mt-1.5 text-[12px] text-[#e5484d]">{errors.rollNumber}</p>}
